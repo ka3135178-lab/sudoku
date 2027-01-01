@@ -174,7 +174,7 @@ function newGame(){
     if(!holes)break; const v=p[i]; p[i]=0;
     if(solve(p.slice(),2)!==1)p[i]=v; else holes--;
   }
-  }while(!daily&&+$('level').value>=55&&(singles(p)||($('level').value==='64'&&p.filter(x=>!x).length<57))&&++tries<80);
+  }while(!daily&&(+$('level').value>=53?singles(p)||($('level').value==='64'&&p.filter(x=>!x).length<57):!singles(p))&&++tries<80);
   S={sol,fixed:p.map(Boolean),val:p,notes:p.map(()=>[]),time:0,errors:0,level:$('level').value};
   S.day=new Date().toLocaleDateString('en-CA');
   history=[]; sel=p.indexOf(0); draw();
@@ -253,7 +253,7 @@ $('watch').onclick=()=>{
   showRewardedAd(()=>{$('watch').disabled=$('restart').disabled=false;$('adText').textContent='You used all five mistakes.';S.errors=0;draw()});
 };
 $('restart').onclick=()=>{
-  S.val=S.val.map((v,i)=>S.fixed[i]?v:0); S.notes=S.val.map(()=>[]); S.errors=0; S.time=0; S.hinted=false;
+  S.val=S.val.map((v,i)=>S.fixed[i]?v:0); S.notes=S.val.map(()=>[]); S.errors=0; S.time=0; S.hinted=false; S.mist=false;
   history=[]; setPause(false); draw();
 };
 $('close').onclick=()=>{S.seen=true;draw()};
