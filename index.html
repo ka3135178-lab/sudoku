@@ -689,5 +689,90 @@ for(const [text,o] of [['Gameplay',10],['Appearance',20],['My progress',30],['Ge
 const clean=()=>{for(const e of [$('mute'),$('help'),$('toHome'),...S_.querySelectorAll('summary')]){const s=e.textContent.replace(/^(🔊|🔇|❓|🏠|🎨|🛍️)\s*/u,'');if(s!==e.textContent)e.textContent=s}};
 new MutationObserver(clean).observe(S_,{childList:true,subtree:true});clean()})();
 </script>
+<script>
+(()=>{
+const AR=document.documentElement.lang==='ar', t=(a,e)=>AR?a:e, q=i=>document.getElementById(i);
+const DEF={vol:70,btn:true,game:true,alert:true};
+let C={...DEF};try{C={...DEF,...JSON.parse(localStorage.getItem('snd'))}}catch(e){}
+const off=()=>{try{return localStorage.getItem('mute')==='1'}catch(e){return false}};
+if(typeof tone==='function')tone=()=>{}; // بدل النغمات القديمة
+try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){} // يحترم زر الصامت في iPhone
+let ac,out,noise;const live={},last={};window.sfxLog=[];
+function ctx(){if(!ac){ac=new AudioContext();const comp=ac.createDynamicsCompressor();out=ac.createGain();out.connect(comp).connect(ac.destination);
+ noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+ if(ac.state==='suspended')ac.resume();out.gain.value=C.vol/100;return ac}
+// نقرة من ضجيج مرشّح، أو نبضة قصيرة منزلقة. لا ألحان
+function hit(nodes,at,dur,gain,from,to,type){const now=ctx().currentTime+at,g=ac.createGain();let s;
+ g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(gain,now+.006);g.gain.exponentialRampToValueAtTime(.0001,now+dur);
+ if(type){s=ac.createOscillator();s.type=type;s.frequency.setValueAtTime(from,now);s.frequency.exponentialRampToValueAtTime(to,now+dur);s.connect(g)}
+ else{s=ac.createBufferSource();s.buffer=noise;const f=ac.createBiquadFilter();f.type='bandpass';f.Q.value=1.4;f.frequency.setValueAtTime(from,now);f.frequency.exponentialRampToValueAtTime(to,now+dur);s.connect(f).connect(g)}
+ g.connect(out);s.start(now,type?0:Math.random()*.4);s.stop(now+dur+.02);nodes.push(s)}
+const S_={
+click:['btn',n=>hit(n,0,.04,.35,2200,1800)],
+open:['btn',n=>hit(n,0,.16,.3,500,2400)],
+close:['btn',n=>hit(n,0,.14,.3,2400,500)],
+setting:['btn',n=>{hit(n,0,.035,.35,1500,1500);hit(n,.06,.035,.35,2600,2600)}],
+select:['game',n=>hit(n,0,.03,.22,3200,2800)],
+pick:['game',n=>hit(n,0,.045,.3,1100,900)],
+right:['game',n=>hit(n,0,.09,.22,320,620,'sine')],
+wrong:['game',n=>{hit(n,0,.18,.4,170,70,'sine');hit(n,0,.08,.3,300,200)}],
+erase:['game',n=>hit(n,0,.12,.35,1800,600)],
+undo:['game',n=>hit(n,0,.11,.35,700,1900)],
+hint:['game',n=>{hit(n,0,.22,.25,900,5000);hit(n,.12,.08,.15,500,900,'sine')}],
+win:['game',n=>{hit(n,0,.5,.3,300,4000);for(let i=0;i<45;i++)hit(n,.25+Math.random()*1.3,.05,.12+Math.random()*.2,900+Math.random()*1800,900)}],
+alert:['alert',n=>{hit(n,0,.07,.4,800,800);hit(n,.13,.07,.4,800,800)}],
+over:['alert',n=>hit(n,0,.4,.4,220,60,'triangle')],
+saved:['alert',n=>{hit(n,0,.05,.3,600,600);hit(n,.07,.09,.2,1400,3000)}],
+confirm:['alert',n=>{hit(n,0,.08,.35,250,150,'sine');hit(n,.09,.1,.3,1200,2500)}]};
+function play(name,wait=0){const[cat,make]=S_[name];if(off()||!C[cat]||!C.vol)return;
+ const now=performance.now();if(now-(last[name]||0)<70)return;last[name]=now;
+ setTimeout(()=>{try{(live[cat]||[]).forEach(s=>{try{s.stop()}catch(e){}});make(live[cat]=[]);sfxLog.push(name)}catch(e){}},wait)}
+window.sfx=play;
+document.addEventListener('click',e=>{const el=e.target.closest('button,summary,a');if(!el)return;
+ if(el.closest('#board'))return play('select');
+ if(el.closest('#pad'))return play('pick');
+ if(el.tagName==='SUMMARY')return play(el.parentElement.open?'close':'open');
+ if(['gear','lvl','hNew','toHome'].includes(el.id))play(el.id==='lvl'&&q('tabs').classList.contains('open')?'close':'open');
+ else if(el.id==='closeMenu')play('close');
+ else if(['cand','mute','hCand'].includes(el.id)||el.closest('#look,#shop'))setTimeout(()=>play('setting'),0);
+ else if(el.id==='restart')play('confirm');
+ else if(el.id==='undo'){if(S.hist?S.hist.length:history.length)play('undo')}
+ else if(el.id!=='erase')play('click');
+ if(el.id==='toHome')play('saved',220)},true);
+const p=enter;
+enter=function(n){const game=S,i=sel,v=S.val[i],err=S.errors;p(n);if(S!==game)return;
+ if(S.errors>err){play('wrong',60);if(S.errors>=5)play('over',350)}
+ else if(S.val[i]!==v){play(!n?'erase':'right',60)}
+ else if(!n&&v===0)play('erase')};
+if(typeof giveHint==='function'){const h=giveHint;giveHint=function(){h();play('hint')}}
+const watch=(id,f)=>{const el=q(id);if(el)new MutationObserver(f).observe(el,{attributes:true,attributeFilter:['hidden'],childList:true})};
+let winShown=q('win')?!q('win').hidden:true;
+watch('win',()=>{const s=!q('win').hidden;if(s&&!winShown)play('win',200);winShown=s});
+for(const id of ['buy','tut'])watch(id,()=>{if(!q(id).hidden)play('alert',120)});
+let msg='';if(q('msg'))new MutationObserver(()=>{const m=q('msg').textContent;if(m!==msg&&/اضغط مرة أخرى|Tap again/.test(m))play('alert');if(m!==msg&&m.startsWith('🎉')&&!q('win'))play('win');msg=m}).observe(q('msg'),{childList:true,characterData:true,subtree:true});
+const sheet=q('sheet');if(!sheet)return;
+const box=document.createElement('details');box.id='sndbox';box.style.order=18;
+box.innerHTML=`<summary id="s-sound">${t('التحكم بالصوت','Sound controls')}</summary>
+<label class="sr"><span>${t('كل المؤثرات','All sound effects')}</span><input type="checkbox" id="sAll"></label>
+<label class="sr"><span>${t('مستوى الصوت','Volume')}</span><input type="range" id="sVol" min="0" max="100" step="5"></label>
+<label class="sr"><span>${t('أصوات الأزرار','Button sounds')}</span><input type="checkbox" id="s_btn"></label>
+<label class="sr"><span>${t('أصوات اللعب','Game sounds')}</span><input type="checkbox" id="s_game"></label>
+<label class="sr"><span>${t('أصوات التنبيهات','Alert sounds')}</span><input type="checkbox" id="s_alert"></label>
+<button id="sReset">${t('استعادة الإعدادات الافتراضية','Restore defaults')}</button>`;
+const h=document.createElement('h4');h.className='sec';h.textContent=t('الصوت','Sound');h.style.order=17;sheet.append(h,box);
+const css=document.createElement('style');css.textContent=`#s-sound{--i:var(--sndi)}#sndbox .sr{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;border-top:1px solid #d3e8f5;font-weight:700}
+#sndbox input[type=checkbox]{width:24px;height:24px;accent-color:#17a673}#sndbox input[type=range]{width:55%;accent-color:#0a84c6}
+#sReset{width:100%;margin-top:8px;padding:12px;border:1px solid #d3e8f5;border-radius:16px;background:#eaf6ff;color:#0b3552;font-weight:800}`;document.body.append(css);
+document.documentElement.style.setProperty('--sndi',getComputedStyle(q('mute')).getPropertyValue('--i'));
+const store=()=>{try{localStorage.setItem('snd',JSON.stringify(C))}catch(e){}};
+const show=()=>{q('sAll').checked=!off();q('sVol').value=C.vol;for(const k of ['btn','game','alert'])q('s_'+k).checked=C[k]};
+q('sAll').onchange=e=>{if(e.target.checked===off())q('mute').click();play('setting')};
+q('mute').addEventListener('click',()=>setTimeout(show,0));
+q('sVol').onchange=e=>{C.vol=+e.target.value;store();play('setting')};
+for(const k of ['btn','game','alert'])q('s_'+k).onchange=e=>{C[k]=e.target.checked;store();play('setting')};
+q('sReset').onclick=()=>{C={...DEF};store();if(off())q('mute').click();show()};
+show();
+})();
+</script>
 </body>
 </html>
