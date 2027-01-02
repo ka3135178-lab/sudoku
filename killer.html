@@ -1,0 +1,197 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Killer Sudoku</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f1ea;--card:#fffdf8;--ink:#1d2b3a;--line:#d5cfc2;--sel:#bfe6dc;--peer:#eaf3f1;--user:#0f8f82;--bad:#d6455d}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1621;--card:#172332;--ink:#eef3f8;--line:#33455c;--sel:#1f5a58;--peer:#1d3040;--user:#5eead4;--bad:#ff7d93}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}main{max-width:460px;margin:auto;padding:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:8px 0}a{color:var(--user);font-weight:700;text-decoration:none}
+button{font:inherit;color:var(--ink);background:var(--card);border:0;border-radius:12px;padding:9px 6px;box-shadow:0 2px 6px #0002;touch-action:manipulation;flex:1}button.on{background:var(--sel)}
+#board{direction:ltr;display:grid;grid-template-columns:repeat(9,1fr);border:2.5px solid var(--ink)}
+#board button{position:relative;aspect-ratio:1;border-radius:0;box-shadow:none;padding:0;min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:1.35rem;font-weight:700}
+#board button.r{border-right:2.5px solid var(--ink)}#board button.d{border-bottom:2.5px solid var(--ink)}
+#board button.p{background:var(--peer)}#board button.s{background:var(--sel)}#board button.u{color:var(--user)}#board button.b{color:var(--bad)}
+#board i{position:absolute;inset:2px;border:0 dashed color-mix(in srgb,var(--ink) 60%,transparent);pointer-events:none}
+#board em{position:absolute;top:2px;left:3px;font:700 .55rem system-ui;color:var(--ink);font-style:normal}
+#board small{display:block;font-size:.5rem;word-break:break-all;padding-top:8px}#msg{text-align:center;min-height:1.4em;font-weight:700}
+</style></head><body><main>
+<div class="row"><a id="back"></a><b>Killer Sudoku</b><span id="info"></span></div>
+<div class="row" id="levels"></div><div id="board"></div><p id="msg"></p>
+<div class="row" id="pad" dir="ltr"></div><div class="row"><button id="undo"></button><button id="erase"></button><button id="notes"></button><button id="new"></button></div><p id="rule"></p></main>
+<script>
+const $=i=>document.getElementById(i), AR=new URLSearchParams(location.search).get('lang')==='ar', t=(a,e)=>AR?a:e;
+if(AR){document.documentElement.lang='ar';document.documentElement.dir='rtl'}
+const KEY='killer1', LV=[[t('سهل','Easy'),2,24,20],[t('متوسط','Medium'),3,8,40],[t('صعب','Hard'),4,0,60]];
+const rnd=n=>Math.random()*n|0, shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const peers=[...Array(81)].map((_,i)=>[...Array(81).keys()].filter(j=>j!==i&&(j%9===i%9||(j/9|0)===(i/9|0)||((j/27|0)===(i/27|0)&&(j%9/3|0)===(i%9/3|0)))));
+const adj=i=>[[i%9>0,i-1],[i%9<8,i+1],[i>8,i-9],[i<72,i+9]].filter(a=>a[0]).map(a=>a[1]);
+function cages(sol,max){const of=Array(81).fill(-1), list=[];
+  for(const s of shuffle([...Array(81).keys()])){if(of[s]>=0)continue;const c=[s];of[s]=list.length;const size=2+rnd(max-1);
+    while(c.length<size){const next=shuffle(c.flatMap(adj)).find(j=>of[j]<0&&!c.some(k=>sol[k]===sol[j]));if(next===undefined)break;of[next]=list.length;c.push(next)}
+    list.push({cells:c.sort((a,b)=>a-b),sum:c.reduce((x,k)=>x+sol[k],0)})}
+  return{of,list}}
+function fill(g){const i=g.indexOf(0);if(i<0)return true;for(const n of shuffle([1,2,3,4,5,6,7,8,9]))if(!peers[i].some(j=>g[j]===n)){g[i]=n;if(fill(g))return true}g[i]=0;return false}
+// يبحث عن حل يخالف الحل المعروف. يعيد الحل، أو null إن كان وحيدا، أو 0 عند تجاوز حد البحث
+function other(given,C,sol){const g=given.slice();let nodes=0,found=null;
+  const cand=i=>{const c=C.list[C.of[i]];let sum=c.sum,empty=0;const used=[];for(const k of c.cells){if(g[k]){sum-=g[k];used.push(g[k])}else empty++}
+    const free=[1,2,3,4,5,6,7,8,9].filter(n=>!used.includes(n));
+    return free.filter(n=>{if(peers[i].some(j=>g[j]===n))return false;const r=free.filter(x=>x!==n),m=empty-1,lo=r.slice(0,m).reduce((a,b)=>a+b,0),hi=r.slice(r.length-m).reduce((a,b)=>a+b,0);return m?sum-n>=lo&&sum-n<=hi:sum===n})};
+  (function go(){if(found!==null)return;if(++nodes>4000){found=0;return}
+    let best=-1,o;for(let i=0;i<81;i++){if(g[i])continue;const c=cand(i);if(best<0||c.length<o.length){best=i;o=c}if(c.length<2)break}
+    if(best<0){if(g.some((v,k)=>v!==sol[k]))found=g.slice();return}
+    for(const n of o){g[best]=n;go();g[best]=0}})();
+  return found}
+function make(l){const[,max,start]=LV[l], sol=Array(81).fill(0);fill(sol);const C=cages(sol,max), giv=Array(81).fill(0);
+  shuffle([...Array(81).keys()]).slice(0,start).forEach(i=>giv[i]=sol[i]);
+  for(let x;(x=other(giv,C,sol))!==null;){const d=[...Array(81).keys()].filter(i=>!giv[i]&&(!x||x[i]!==sol[i]));const i=d[rnd(d.length)];giv[i]=sol[i]}
+  return{l,sol,C,fixed:giv.map(Boolean),val:giv,notes:giv.map(()=>[]),errors:0,hist:[],paid:false}}
+let S,sel=0,noteMode=false;
+const won=()=>S.val.every((v,i)=>v===S.sol[i]);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function draw(){
+  [...$('board').children].forEach((c,i)=>{const v=S.val[i],cage=S.C.list[S.C.of[i]],same=j=>S.C.of[j]===S.C.of[i];
+    c.className=[(i%9===2||i%9===5)&&'r',(i/9|0)%3===2&&i<72&&'d',peers[sel].includes(i)&&'p',(i===sel||(v&&v===S.val[sel]))&&'s',!S.fixed[i]&&'u',v&&v!==S.sol[i]&&'b'].filter(Boolean).join(' ');
+    const w=[i>8&&same(i-9),i%9<8&&same(i+1),i<72&&same(i+9),i%9>0&&same(i-1)].map(x=>x?'0':'1.5px').join(' ');
+    c.innerHTML=`<i style="border-width:${w}"></i>${cage.cells[0]===i?`<em>${cage.sum}</em>`:''}${v||'<small>'+S.notes[i].join(' ')+'</small>'}`});
+  $('info').textContent='❤'.repeat(Math.max(0,5-S.errors));
+  [...$('levels').children].forEach((b,i)=>b.classList.toggle('on',i===S.l));
+  if(won()&&!S.paid){S.paid=true;try{const c=localStorage.getItem('coins');localStorage.setItem('coins',(c===null?30:+c||0)+LV[S.l][3])}catch(e){}}
+  $('msg').textContent=won()?t('🎉 أحسنت! +','🎉 Solved! +')+LV[S.l][3]+' 🪙':S.errors>=5?t('انتهت المحاولات، اضغط لعبة جديدة','Out of tries. Tap New'):'';
+  save()}
+const start=l=>{$('msg').textContent=t('جارٍ التوليد…','Building…');setTimeout(()=>{S=make(l);sel=0;draw()},30)};
+const push=()=>{S.hist.push(JSON.stringify([S.val,S.notes]));if(S.hist.length>60)S.hist.shift()};
+function enter(n){if(S.fixed[sel]||won()||S.errors>=5)return;push();
+  if(noteMode&&n){if(!S.val[sel]){const a=S.notes[sel];S.notes[sel]=a.includes(n)?a.filter(x=>x!==n):[...a,n].sort()}}
+  else{S.val[sel]=n;S.notes[sel]=[];if(n&&n!==S.sol[sel])S.errors++}
+  draw()}
+for(let i=0;i<81;i++){const b=document.createElement('button');b.onclick=()=>{sel=i;draw()};$('board').append(b)}
+for(let n=1;n<=9;n++){const b=document.createElement('button');b.textContent=n;b.onclick=()=>enter(n);$('pad').append(b)}
+LV.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{if(i!==S.l)start(i)};$('levels').append(b)});
+$('back').textContent=t('→ القائمة','← Menu');$('back').href=AR?'ar.html':'index.html';
+$('undo').textContent=t('تراجع','Undo');$('erase').textContent=t('مسح','Erase');$('notes').textContent=t('ملاحظات','Notes');$('new').textContent=t('جديدة','New');
+$('rule').textContent=t('قواعد السودوكو نفسها، ومجموع أرقام كل قفص منقط يساوي الرقم المكتوب، دون تكرار داخله.','Normal Sudoku rules, and each dashed cage adds up to its number with no repeated digit.');
+$('undo').onclick=()=>{if(S.hist.length&&!won()&&S.errors<5){[S.val,S.notes]=JSON.parse(S.hist.pop());draw()}};
+$('erase').onclick=()=>enter(0);$('notes').onclick=()=>{noteMode=!noteMode;$('notes').classList.toggle('on',noteMode)};
+$('new').onclick=()=>start(S.l);
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(S&&S.C)draw();else{S={l:0};start(0)}
+</script><script>
+(()=>{
+const AR=document.documentElement.lang==='ar', t=(a,e)=>AR?a:e, B=document.body, KEY='look';
+let L={};try{L=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+// [المفتاح، القسم، الخيارات]: أول خيار هو الأصلي
+const G=[
+['ac',t('الألوان','Colors'),[['',t('الأصلي','Original')],['blue',t('أزرق','Blue')],['green',t('أخضر','Green')],['purple',t('بنفسجي','Purple')],['gray',t('رمادي','Gray')],['white',t('أبيض بسيط','Plain white')],['rose',t('وردي','Rose')]]],
+['mode',t('ليلي / نهاري','Light / dark'),[['',t('حسب الهاتف','Auto')],['light',t('نهاري','Light')],['dark',t('ليلي','Dark')]]],
+['bg',t('الخلفية','Background'),[['',t('الأصلية','Original')],['flat',t('سادة','Flat')],['dots',t('نقاط','Dots')],['waves',t('تدرج','Gradient')]]],
+['board',t('لوحة السودوكو','Board'),[['',t('الأصلية','Original')],['bold',t('خطوط واضحة','Bold lines')],['tiles',t('بلاطات','Tiles')],['minimal',t('هادئة','Minimal')]]],
+['font',t('خط الأرقام','Number font'),[['',t('الأصلي','Original')],['serif',t('كلاسيكي','Serif')],['mono',t('رقمي','Mono')],['round',t('مستدير','Rounded')]]],
+['size',t('حجم الأرقام','Digit size'),[['',t('عادي','Normal')],['big',t('كبير','Large')]]],
+['ui',t('الأزرار والنوافذ','Buttons and windows'),[['',t('الأصلية','Original')],['pill',t('دائرية','Pill')],['sharp',t('حادة','Square')],['card',t('بطاقات','Cards')]]],
+['fx',t('الحركات والمؤثرات','Animations'),[['',t('مفعّلة','On')],['off',t('متوقفة','Off')]]],
+['wide',t('العرض على الشاشات الكبيرة','Large screens'),[['',t('عادي','Normal')],['on',t('موسّع','Wide')]]]];
+const css=document.createElement('style');
+const accents={blue:['#2563eb','#7fb0ff'],green:['#2f855a','#7ee2a8'],purple:['#7c3aed','#c4a5ff'],gray:['#52606d','#b8c4d0'],white:['#333333','#dddddd'],rose:['#be3a6a','#ff9dbd']};
+const dark='--bg:#0e1621;--card:#172332;--ink:#eef3f8;--line:#33455c;--sel:#1f5a58;--peer:#1d3040;--user:#5eead4;--bad:#ff7d93;color-scheme:dark';
+const light='--bg:#f4f1ea;--card:#fffdf8;--ink:#1d2b3a;--line:#d5cfc2;--sel:#bfe6dc;--peer:#eaf3f1;--user:#0f8f82;--bad:#d6455d;color-scheme:light';
+let s=`body{color:var(--ink);background-color:var(--bg)}body[data-mode=light]{${light}}body[data-mode=dark]{${dark}}`;
+const isDark=()=>L.mode==='dark'||(L.mode!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches);
+s+=`body[data-ac=white]:not([data-mode=dark]){--bg:#fff;--card:#fff}
+body[data-bg=flat]{background:var(--bg)!important}
+body[data-bg=dots]{background:radial-gradient(color-mix(in srgb,var(--ink) 14%,transparent) 1px,transparent 1.5px) 0 0/18px 18px,var(--bg)!important}
+body[data-bg=waves]{background:linear-gradient(160deg,color-mix(in srgb,var(--user) 30%,var(--bg)),var(--bg) 60%,color-mix(in srgb,var(--sel) 60%,var(--bg))) fixed!important}
+body[data-board=bold] #board{--gl:color-mix(in srgb,var(--ink) 45%,var(--card));--bl:var(--ink);border-width:3px;border-color:var(--ink)}
+body[data-board=tiles] #board{gap:2px;background:color-mix(in srgb,var(--ink) 14%,var(--card));padding:2px}
+body[data-board=tiles] #board button{border-width:0;border-radius:7px}
+body[data-board=tiles] #board button.r{margin-right:2px;border-right:0}body[data-board=tiles] #board button.d{margin-bottom:2px;border-bottom:0}
+body[data-board=minimal] #board{--gl:color-mix(in srgb,var(--ink) 9%,var(--card));box-shadow:none}
+body[data-board=minimal] #board button[data-alt]{background:var(--card)}
+body[data-board=minimal] #board button.p{background:var(--peer)}body[data-board=minimal] #board button.s{background:var(--sel)}
+body[data-font=serif] :is(#board,#pad) button{font-family:Georgia,'Times New Roman',serif}
+body[data-font=mono] :is(#board,#pad) button{font-family:ui-monospace,'Courier New',monospace}
+body[data-font=round] :is(#board,#pad) button{font-family:ui-rounded,'Comic Sans MS',system-ui;font-weight:600}
+body[data-size=big] #board button{font-size:clamp(1.4rem,7.4vw,2.1rem)}body[data-size=big] #board small{font-size:.65rem}
+body[data-ui=pill] main button:not(#board button){border-radius:999px}
+body[data-ui=sharp] :is(button:not(#board button),#over>div,#win>div,#buy>div,#tut>div,#sheet,details){border-radius:4px!important}
+body[data-ui=card] :is(#tools button,#pause,#new,#lvl,details,#stats){background:var(--card);box-shadow:0 3px 10px #0002;border:1px solid var(--line);border-radius:14px}
+body[data-fx=off] *{animation:none!important;transition:none!important}body[data-fx=off] .bit{display:none}
+body[data-wide=on] main{max-width:min(620px,92vh)}
+#look{margin:8px 0}#look h4{margin:12px 0 4px}#sheet h3{margin:0 0 8px;text-align:center}#sheet summary{font-weight:700;cursor:pointer}
+:is(#look,#shop) button{border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:8px 4px}
+:is(#look,#shop) button.on{border-color:var(--user);box-shadow:0 0 0 2px var(--user)}
+.quick,.chips{display:flex;gap:6px;margin:10px 0}.quick button,.chips button{flex:1}
+.chips{border-bottom:1px solid var(--line);padding-bottom:10px}#look .chips button.on{background:var(--user);color:var(--card)}
+#look h4{margin:12px 0 6px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid small{display:block;margin-top:5px}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);width:60px;height:60px;margin:auto;border:1.5px solid var(--ink);border-radius:7px;overflow:hidden;background:var(--card);color:var(--ink);direction:ltr}
+.mini b{display:grid;place-items:center;font-size:.8rem;box-shadow:inset 0 0 0 .5px #8886;background:var(--card)}
+.view{text-align:center;margin-top:12px}.view .mini{width:150px;height:150px}.view .mini b{font-size:1.5rem}
+#shop button.buy{width:100%;background:var(--user);color:var(--card);font-weight:700}#shop button.buy:disabled{opacity:.45}`;
+for(const [k,[l,d]] of Object.entries(accents)){
+  const v=c=>`--user:${c};--sel:color-mix(in srgb,${c} 34%,var(--card));--peer:color-mix(in srgb,${c} 11%,var(--card))`;
+  s+=`body[data-ac=${k}][data-ac]{${v(l)}}body[data-ac=${k}][data-ac].night{${v(d)}}`;
+}
+css.textContent=s;B.append(css);
+const board=document.getElementById('board');
+function apply(){
+  for(const [k] of G){if(L[k])B.dataset[k]=L[k];else delete B.dataset[k]}
+  B.classList.toggle('night',isDark());
+  if(L.fx==='off')board.animate=()=>({});else delete board.animate;
+}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){}};
+apply();
+const before=document.getElementById('closeMenu');if(!before)return;
+// صورة مصغرة للوحة
+const mini=(c,o={})=>`<span class="mini" style="--a:${c};${o.box||''}">${[5,'',3,'',7,'',9,'',1].map((n,i)=>`<b style="${i===4?'background:color-mix(in srgb,var(--a) 45%,var(--card));':i%3===1||(i/3|0)===1?'background:color-mix(in srgb,var(--a) 14%,var(--card));':''}${o.cell||''}">${n}</b>`).join('')}</span>`;
+const col=k=>accents[k]?accents[k][isDark()?1:0]:'#0f8f82';
+const pic=(k,v)=>{
+  if(k==='ac')return mini(col(v));
+  if(k==='mode')return mini('#0f8f82',{box:v==='dark'?'--card:#172332;--ink:#eef3f8':v==='light'?'--card:#fffdf8;--ink:#1d2b3a':'--card:linear-gradient(135deg,#fffdf8 50%,#7b8794 50%)'});
+  if(k==='bg')return `<span class="mini" style="display:block;background:${{'':'radial-gradient(circle at 50% 0,#bfe6dc,var(--card) 70%)',flat:'var(--card)',dots:'radial-gradient(#8898a8 1.5px,transparent 2px) 0 0/10px 10px,var(--card)',waves:'linear-gradient(160deg,#8fd3c4,var(--card),#9db8f0)'}[v]}"></span>`;
+  if(k==='board')return mini('#0f8f82',{box:{'':'',bold:'border:3px solid var(--ink)',tiles:'gap:3px;border:0;background:#8898a855;padding:3px',minimal:'border:0;gap:0'}[v],cell:v==='tiles'?'border-radius:5px;':v==='minimal'?'box-shadow:none;':''});
+  if(k==='font')return mini('#0f8f82',{cell:{'':'',serif:'font-family:Georgia,serif;',mono:'font-family:monospace;',round:'font-family:ui-rounded,Comic Sans MS;'}[v]});
+  if(k==='size')return mini('#0f8f82',{cell:v==='big'?'font-size:1.15rem;':'font-size:.65rem;'});
+  if(k==='ui')return `<span class="mini" style="display:grid;place-items:center;border:0"><span style="padding:6px 12px;background:var(--sel);border-radius:${{'':'12px',pill:'999px',sharp:'2px',card:'10px'}[v]};${v==='card'?'box-shadow:0 4px 8px #0004':''}">123</span></span>`;
+  return `<span class="mini" style="display:grid;place-items:center;border:0;font-size:1.6rem">${k==='fx'?(v?'⏸':'✨'):(v?'🖥️':'📱')}</span>`;
+};
+const marks=[], mark=()=>marks.forEach(([b,k,v])=>b.classList.toggle('on',(L[k]||'')===v));
+const set=o=>{L=o;store();apply();mark()};
+const panel=(id,title)=>{const d=document.createElement('details');d.id=id;d.innerHTML=`<summary>${title}</summary>`;before.before(d);return d};
+const box=panel('look','🎨 '+t('المظهر والتخصيص','Appearance'));
+const btn=(html,fn,parent)=>{const b=document.createElement('button');b.innerHTML=html;b.onclick=fn;parent.append(b);return b};
+const el=(c,p)=>{const d=document.createElement('div');d.className=c;p.append(d);return d};
+const top=el('quick',box);
+btn(t('↺ الأصلي','↺ Original'),()=>set({}),top);
+btn(t('✨ الجديد','✨ New'),()=>set({ac:'blue',bg:'waves',board:'tiles',ui:'card',font:'round'}),top);
+let saved={};
+btn(t('⤺ تراجع','⤺ Undo'),()=>set({...saved}),top);
+const tabs=el('chips',box), pages=[];
+const TABS=[[t('الألوان','Colors'),['ac','mode','bg']],[t('اللوحة','Board'),['board','font','size']],[t('الواجهة','Screen'),['ui','fx','wide']]];
+TABS.forEach(([name,keys],n)=>{
+  const page=el('',box);page.hidden=n>0;pages.push(page);
+  btn(name,e=>{pages.forEach((p,i)=>p.hidden=i!==n);[...tabs.children].forEach((b,i)=>b.classList.toggle('on',i===n))},tabs).classList.toggle('on',!n);
+  for(const [k,title,opts] of G.filter(g=>keys.includes(g[0]))){el('',page).innerHTML=`<h4>${title}</h4>`;const grid=el('grid',page);
+    for(const [v,text] of opts)marks.push([btn(pic(k,v)+`<small>${text}</small>`,()=>set({...L,[k]:v}),grid),k,v])}
+});
+box.addEventListener('toggle',()=>{if(box.open){saved={...L};$('menu').style.background='transparent';$('sheet').style.maxHeight='62%'}else{$('menu').style.background='';$('sheet').style.maxHeight=''}});
+mark();
+// المتجر: صورة لكل سمة ومعاينة كبيرة قبل الشراء
+const SC=['#0f8f82','#2f9e5b','#8b5cf6'], sd=$('shop').parentElement;
+let pick=null;
+shop=function(){
+  document.body.dataset.th=theme;const s=$('shop');s.textContent='';
+  const grid=el('grid',s);
+  NAMES.forEach((n,i)=>btn(mini(SC[i])+`<small>${n}<br>${theme===i?'✓':owned.includes(i)?t('تملكها','Owned'):'🪙 '+PRICE[i]}</small>`,()=>{pick=i;shop()},grid).classList.toggle('on',(pick??theme)===i));
+  const i=pick??theme, view=el('view',s);
+  view.innerHTML=mini(SC[i])+`<p><b>${NAMES[i]}</b> · ${t('رصيدك','Your coins')}: 🪙 ${coins}</p>`;
+  const have=owned.includes(i), b=btn(theme===i?t('✓ مستعملة','✓ In use'):have?t('استعمال','Use'):t('شراء بـ ','Buy for ')+PRICE[i]+' 🪙',()=>{
+    if(!owned.includes(i)){if(coins<PRICE[i])return;setCoins(coins-PRICE[i]);owned.push(i);keep('owned',owned)}
+    theme=i;keep('theme',i);shop();draw()},view);
+  b.className='buy';b.disabled=theme===i||(!have&&coins<PRICE[i]);
+};
+sd.querySelector('summary').textContent='🛍️ '+t('متجر السمات','Theme shop');
+sd.addEventListener('toggle',()=>{pick=null;shop()});
+box.after(sd);shop();
+const ds=[...$('sheet').querySelectorAll('details')];
+ds.forEach(d=>d.addEventListener('toggle',()=>{if(d.open)ds.forEach(o=>{if(o!==d)o.open=false})}));
+const h=document.createElement('h3');h.textContent=t('القائمة','Menu');$('sheet').prepend(h);
+})();
+</script>
+</body></html>
